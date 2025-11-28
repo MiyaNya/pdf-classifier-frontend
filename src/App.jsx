@@ -78,7 +78,7 @@ function App() {
             📄 Document Classifier AI
           </h1>
           <p className="text-sm text-gray-500 mb-4 text-center">
-            ระบบจำแนกประเภทโครงงานจบด้วย xAI Grok
+            ระบบจำแนกประเภทโครงงานจบด้วย AI
           </p>
           
           {/* Dropzone */}
