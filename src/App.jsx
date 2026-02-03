@@ -49,8 +49,8 @@ function App() {
       let allResults = [];
 
       if (selectedModel === 'deepseek') {
-        // DeepSeek API (Ngrok) - ส่งทีละไฟล์
-        const DEEPSEEK_API_URL = "https://counteractive-arrogatingly-angeline.ngrok-free.dev/predict";
+        // DeepSeek API - ใช้ environment variable
+        const DEEPSEEK_API_URL = import.meta.env.VITE_DEEPSEEK_API_URL || "https://counteractive-arrogatingly-angeline.ngrok-free.dev/predict";
         
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
@@ -93,14 +93,16 @@ function App() {
         setProgress(`ประมวลผลเสร็จสิ้น ${allResults.length} ไฟล์`);
         
       } else {
-        // Grok API (Backend server)
+        // Grok API (Backend server) - ใช้ environment variable
+        const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
+        
         const formData = new FormData();
         files.forEach(file => {
           formData.append('pdfFiles', file);
         });
         formData.append('model', selectedModel);
 
-        const response = await axios.post('http://localhost:5000/api/classify', formData, {
+        const response = await axios.post(`${BACKEND_URL}/api/classify`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
         setResults(response.data.results);
