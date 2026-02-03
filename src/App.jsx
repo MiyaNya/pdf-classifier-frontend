@@ -9,6 +9,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [progress, setProgress] = useState('');
+  const [selectedModel, setSelectedModel] = useState('deepseek');
 
   const onDrop = useCallback((acceptedFiles) => {
     const pdfFiles = acceptedFiles.filter(file => file.type === 'application/pdf');
@@ -28,6 +29,15 @@ function App() {
       multiple: true
   });
 
+  const removeFile = (indexToRemove) => {
+    setFiles(files.filter((_, index) => index !== indexToRemove));
+    if (files.length === 1) {
+      setResults([]);
+      setError(null);
+      setProgress('');
+    }
+  };
+
   const handleUpload = async () => {
     if (files.length === 0) return;
 
@@ -35,17 +45,68 @@ function App() {
     setError(null);
     setProgress(`กำลังประมวลผล ${files.length} ไฟล์...`);
     
-    const formData = new FormData();
-    files.forEach(file => {
-      formData.append('pdfFiles', file);
-    });
-
     try {
-      const response = await axios.post('http://localhost:5000/api/classify', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setResults(response.data.results);
-      setProgress(`ประมวลผลเสร็จสิ้น ${response.data.total} ไฟล์`);
+      let allResults = [];
+
+      if (selectedModel === 'deepseek') {
+        // DeepSeek API (Ngrok) - ส่งทีละไฟล์
+        const DEEPSEEK_API_URL = "https://counteractive-arrogatingly-angeline.ngrok-free.dev/predict";
+        
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          setProgress(`กำลังประมวลผล ${i + 1}/${files.length}: ${file.name}...`);
+          
+          try {
+            const formData = new FormData();
+            formData.append("file", file); // ใช้ "file" ตามที่ DeepSeek API ต้องการ
+            
+            console.log(`🔄 กำลังส่งข้อมูลไปให้ DeepSeek คิด...`);
+            
+            const response = await axios.post(DEEPSEEK_API_URL, formData, {
+              headers: {
+                "Content-Type": "multipart/form-data",
+                "ngrok-skip-browser-warning": "true", // สำคัญสำหรับ Ngrok ฟรี
+              },
+            });
+
+            console.log(`✅ ผลลัพธ์:`, response.data);
+            
+            allResults.push({
+              filename: response.data.filename || file.name,
+              category: response.data.category || 'Unknown',
+              previewText: response.data.preview_text || '',
+              success: true
+            });
+
+          } catch (fileError) {
+            console.error(`❌ เกิดข้อผิดพลาด:`, fileError);
+            allResults.push({
+              filename: file.name,
+              category: 'Error',
+              error: fileError.response?.data?.detail || fileError.message || 'เกิดข้อผิดพลาด',
+              success: false
+            });
+          }
+        }
+        
+        setResults(allResults);
+        setProgress(`ประมวลผลเสร็จสิ้น ${allResults.length} ไฟล์`);
+        
+      } else {
+        // Grok API (Backend server)
+        const formData = new FormData();
+        files.forEach(file => {
+          formData.append('pdfFiles', file);
+        });
+        formData.append('model', selectedModel);
+
+        const response = await axios.post('http://localhost:5000/api/classify', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        setResults(response.data.results);
+        setProgress(`ประมวลผลเสร็จสิ้น ${response.data.total} ไฟล์`);
+      }
+      
     } catch (err) {
       console.error('Full error:', err);
       console.error('Response:', err.response);
@@ -58,10 +119,10 @@ function App() {
 
   const getCategoryColor = (category) => {
     const colors = {
-      'Web-app': 'bg-blue-100 text-blue-800 border-blue-300',
-      'Mobile-app': 'bg-green-100 text-green-800 border-green-300',
-      'Image-Processing': 'bg-purple-100 text-purple-800 border-purple-300',
-      'Hardware': 'bg-orange-100 text-orange-800 border-orange-300',
+      'Web-application': 'bg-blue-100 text-blue-800 border-blue-300',
+      'Mobile-application': 'bg-green-100 text-green-800 border-green-300',
+      'Digital Image Processing': 'bg-purple-100 text-purple-800 border-purple-300',
+      'Hardware/IoT & Network': 'bg-orange-100 text-orange-800 border-orange-300',
       'Other': 'bg-gray-100 text-gray-800 border-gray-300',
       'Error': 'bg-red-100 text-red-800 border-red-300'
     };
@@ -69,17 +130,32 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-blue-50 to-indigo-100 flex items-center justify-center py-8 px-4">
+    <div className="min-h-screen bg-radial-gradient flex items-center justify-center py-8 px-4">
       
       <div className="max-w-2xl w-full">
         {/* Header Section */}
         <div className="bg-white shadow-xl rounded-2xl p-6 mb-6">
           <h1 className="text-2xl font-bold text-gray-800 mb-1 text-center">
-            📄 Document Classifier AI
+             Document Classifier AI
           </h1>
           <p className="text-sm text-gray-500 mb-4 text-center">
             ระบบจำแนกประเภทโครงงานจบด้วย AI
           </p>
+          
+          {/* AI Model Selector */}
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+               เลือก AI Model
+            </label>
+            <select 
+              value={selectedModel}
+              onChange={(e) => setSelectedModel(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+            >
+              <option value="deepseek">DeepSeek R1</option>
+              <option value="Nvidia-AI">Nvidia:Nemotron 3 Nano 30B A3B</option>
+            </select>
+          </div>
           
           {/* Dropzone */}
           <div 
@@ -112,14 +188,38 @@ function App() {
           {/* รายการไฟล์ที่เลือก */}
           {files.length > 0 && (
             <div className="mt-4">
-              <p className="text-xs text-gray-600 mb-2">เลือกไฟล์แล้ว {files.length} ไฟล์:</p>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs text-gray-600">เลือกไฟล์แล้ว {files.length} ไฟล์:</p>
+                <button
+                  onClick={() => {
+                    setFiles([]);
+                    setResults([]);
+                    setError(null);
+                    setProgress('');
+                  }}
+                  className="text-xs text-red-500 hover:text-red-700 hover:underline transition-colors"
+                >
+                  ล้างทั้งหมด
+                </button>
+              </div>
               <div className="space-y-1.5 max-h-32 overflow-y-auto">
                 {files.map((file, index) => (
-                  <div key={index} className="flex items-center p-2 bg-blue-50 rounded-lg border border-blue-100">
-                    <svg className="w-5 h-5 text-blue-500 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clipRule="evenodd"></path>
-                    </svg>
-                    <span className="text-blue-800 font-medium text-sm truncate">{file.name}</span>
+                  <div key={index} className="flex items-center justify-between p-2 bg-blue-50 rounded-lg border border-blue-100 group hover:bg-blue-100 transition-colors">
+                    <div className="flex items-center flex-1 min-w-0">
+                      <svg className="w-5 h-5 text-blue-500 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clipRule="evenodd"></path>
+                      </svg>
+                      <span className="text-blue-800 font-medium text-sm truncate">{file.name}</span>
+                    </div>
+                    <button
+                      onClick={() => removeFile(index)}
+                      className="ml-2 flex-shrink-0 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600 transition-colors opacity-0 group-hover:opacity-100"
+                      title="ลบไฟล์นี้"
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path>
+                      </svg>
+                    </button>
                   </div>
                 ))}
               </div>
